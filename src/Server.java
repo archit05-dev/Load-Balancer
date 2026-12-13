@@ -15,7 +15,7 @@ public class Server {
         HttpServer server = HttpServer.create(
                 new InetSocketAddress(port), 0);
 
-        server.createContext("/", exchange -> {
+        server.createContext("/hello", exchange -> {
 
             String response = serverName + " is responding!";
 

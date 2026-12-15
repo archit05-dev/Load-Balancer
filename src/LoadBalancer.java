@@ -30,22 +30,43 @@ public class LoadBalancer {
 
         server.createContext("/hello", exchange -> {
 
-            int index = currentServer.getAndUpdate(
-                    value -> (value + 1) % backendServers.length);
+            System.out.println("Incoming request: " + exchange.getRequestURI());
 
-            String backend = backendServers[index];
+            for (int i = 0; i < backendServers.length; i++) {
 
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(backend + "/hello"))
-                    .GET()
-                    .build();
+                int index = currentServer.getAndUpdate(
+                        value -> (value + 1) % backendServers.length
+                );
 
-            HttpResponse<String> response;
+                String backend = backendServers[index];
 
-            try {
-                response = client.send(
-                        request,
-                        HttpResponse.BodyHandlers.ofString());
+                System.out.println("Trying backend: " + backend);
+
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(backend + "/hello"))
+                        .GET()
+                        .build();
+
+                HttpResponse<String> response;
+                try {
+
+                     response = client.send(
+                            request,
+                            HttpResponse.BodyHandlers.ofString()
+                    );
+
+
+
+                } catch (IOException e) {
+
+                    System.out.println("Backend failed: " + backend);
+                    continue;
+
+                } catch (InterruptedException e) {
+
+                    Thread.currentThread().interrupt();
+                    throw new IOException(e);
+                }
 
                 String responseBody = response.body();
 
@@ -55,17 +76,27 @@ public class LoadBalancer {
 
                 exchange.sendResponseHeaders(
                         response.statusCode(),
-                        responseData.length);
+                        responseData.length
+                );
 
-                OutputStream os = exchange.getResponseBody();
-                os.write(responseData);
-                os.close();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException(e);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(responseData);
+                }
+                return;
+
             }
 
+            String errorMessage = "All backend servers are unavailable";
 
+            byte[] errorData = errorMessage.getBytes(
+                    StandardCharsets.UTF_8
+            );
+
+            exchange.sendResponseHeaders(503, errorData.length);
+
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(errorData);
+            }
         });
 
         server.start();

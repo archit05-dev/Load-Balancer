@@ -11,6 +11,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.URI;
 
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 public class LoadBalancer {
 
     public static void main(String[] args) throws Exception {
@@ -24,9 +29,57 @@ public class LoadBalancer {
                 "http://localhost:8083"
         };
 
+        AtomicBoolean[] serverHealth = {
+                new AtomicBoolean(true),
+                new AtomicBoolean(true),
+                new AtomicBoolean(true)
+        };
+
         AtomicInteger currentServer = new AtomicInteger(0);
 
         HttpClient client = HttpClient.newHttpClient();
+
+        ScheduledExecutorService scheduler =
+                Executors.newScheduledThreadPool(1);
+
+        scheduler.scheduleAtFixedRate(() -> {
+
+            for (int i = 0; i < backendServers.length; i++) {
+
+                String backend = backendServers[i];
+
+                HttpRequest healthRequest = HttpRequest.newBuilder()
+                        .uri(URI.create(backend + "/health"))
+                        .GET()
+                        .build();
+
+                try {
+                    HttpResponse<String> response = client.send(
+                            healthRequest,
+                            HttpResponse.BodyHandlers.ofString()
+                    );
+
+                    boolean healthy = response.statusCode() == 200
+                            && response.body().equals("OK");
+
+                    serverHealth[i].set(healthy);
+
+                } catch (IOException e) {
+
+                    serverHealth[i].set(false);
+
+                } catch (InterruptedException e) {
+
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+
+                System.out.println(
+                        backend + " health: " + serverHealth[i].get()
+                );
+            }
+
+        }, 0, 5, TimeUnit.SECONDS);
 
         server.createContext("/hello", exchange -> {
 
@@ -41,6 +94,13 @@ public class LoadBalancer {
                 String backend = backendServers[index];
 
                 System.out.println("Trying backend: " + backend);
+
+                if (!serverHealth[index].get()) {
+
+                    System.out.println("Skipping unhealthy backend: " + backend);
+                    continue;
+
+                }
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(backend + "/hello"))

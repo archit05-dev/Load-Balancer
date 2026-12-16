@@ -23,9 +23,22 @@ public class Server {
 
             exchange.sendResponseHeaders(200, data.length);
 
-            OutputStream os = exchange.getResponseBody();
-            os.write(data);
-            os.close();
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(data);
+            }
+        });
+
+        server.createContext("/health", exchange -> {
+
+            String response = "OK";
+
+            byte[] data = response.getBytes(StandardCharsets.UTF_8);
+
+            exchange.sendResponseHeaders(200, data.length);
+
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(data);
+            }
         });
 
         server.start();

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import java.net.http.HttpClient;
@@ -37,7 +38,9 @@ public class LoadBalancer {
 
         AtomicInteger currentServer = new AtomicInteger(0);
 
-        HttpClient client = HttpClient.newHttpClient();
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(2))
+                .build();
 
         ScheduledExecutorService scheduler =
                 Executors.newScheduledThreadPool(1);
@@ -50,6 +53,7 @@ public class LoadBalancer {
 
                 HttpRequest healthRequest = HttpRequest.newBuilder()
                         .uri(URI.create(backend + "/health"))
+                        .timeout(Duration.ofSeconds(3))
                         .GET()
                         .build();
 
@@ -104,8 +108,10 @@ public class LoadBalancer {
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(backend + "/hello"))
+                        .timeout(Duration.ofSeconds(3))
                         .GET()
                         .build();
+
 
                 HttpResponse<String> response;
                 try {
